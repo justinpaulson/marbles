@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marble Race Game</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #222;
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: white;
+        }
+
+        #gameArea {
+            display: flex;
+            gap: 20px;
+            margin: 20px;
+        }
+
+        #gameContainer {
+            position: relative;
+            border: 2px solid #555;
+        }
+
+        #gameCanvas {
+            background: linear-gradient(45deg, #0a0a2e, #16213e, #0f3460);
+            display: block;
+        }
+
+        #leaderboard {
+            width: 300px;
+            background: #333;
+            border: 2px solid #555;
+            border-radius: 10px;
+            padding: 20px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+
+        #leaderboard h3 {
+            margin-top: 0;
+            text-align: center;
+            color: #fff;
+            border-bottom: 2px solid #555;
+            padding-bottom: 10px;
+        }
+
+        .qualified-rank {
+            display: flex;
+            align-items: center;
+            margin: 8px 0;
+            padding: 8px;
+            background: #444;
+            border-radius: 5px;
+            border-left: 4px solid #00ff00;
+            animation: slideIn 0.5s ease-out;
+        }
+
+        .rank-number {
+            font-size: 24px;
+            font-weight: bold;
+            color: #00ff00;
+            margin-right: 15px;
+            min-width: 40px;
+        }
+
+        .marble-info {
+            display: flex;
+            align-items: center;
+            flex-grow: 1;
+        }
+
+        .marble-dot {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            margin-right: 12px;
+            border: 2px solid #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .marble-name {
+            font-size: 16px;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .qualification-time {
+            font-size: 12px;
+            color: #aaa;
+            margin-left: auto;
+        }
+
+        .waiting-message {
+            text-align: center;
+            color: #888;
+            font-style: italic;
+            margin: 20px 0;
+        }
+
+        .level-header {
+            background: #555;
+            color: #00ff00;
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        #ui {
+            text-align: center;
+            margin: 10px;
+        }
+
+        #levelInfo {
+            font-size: 24px;
+            margin: 10px;
+        }
+
+        #marbleStatus {
+            font-size: 18px;
+            margin: 10px;
+        }
+
+        button {
+            font-size: 16px;
+            padding: 10px 20px;
+            margin: 5px;
+            background: #444;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #666;
+        }
+
+        button:disabled {
+            background: #222;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <h1>Marble Race Championship</h1>
+
+    <div id="ui">
+        <div id="levelInfo">Level 1 of 10</div>
+        <div id="marbleStatus">7 marbles remaining</div>
+        <button id="startBtn">Start Race</button>
+        <button id="nextLevelBtn" disabled>Next Level</button>
+        <button id="resetBtn">Reset Game</button>
+    </div>
+
+    <div id="gameArea">
+        <div id="gameContainer">
+            <canvas id="gameCanvas" width="800" height="600"></canvas>
+        </div>
+
+        <div id="leaderboard">
+            <h3>🏆 Live Leaderboard</h3>
+            <div id="leaderboardContent">
+                <div class="waiting-message">Start the race to see live qualifications!</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="marble-race.js"></script>
+</body>
+</html>
