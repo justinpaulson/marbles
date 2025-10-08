@@ -46,40 +46,68 @@ class Marble {
     }
 
     update() {
-        // Continuous random movement instead of gravity
-        this.velocity.x += (Math.random() - 0.5) * 0.8;
-        this.velocity.y += (Math.random() - 0.5) * 0.8;
-
-        // Keep marbles moving at a minimum speed
-        if (Math.abs(this.velocity.x) < 1) {
-            this.velocity.x += (Math.random() - 0.5) * 3;
-        }
-        if (Math.abs(this.velocity.y) < 1) {
-            this.velocity.y += (Math.random() - 0.5) * 3;
-        }
-
-        // Limit maximum speed to prevent chaos
-        const maxSpeed = 8;
-        const speed = this.velocity.length();
-        if (speed > maxSpeed) {
-            this.velocity = this.velocity.normalize().multiply(maxSpeed);
+        // Handle chute mechanics
+        if (this.inChute) {
+            if (Date.now() >= this.releaseTime) {
+                // Release marble from chute
+                this.inChute = false;
+                this.velocity = new Vector2(
+                    (Math.random() - 0.5) * 0.5, // Small horizontal variation
+                    1.5 + Math.random() * 0.5 // Gentle downward push
+                );
+            } else {
+                // Stay in chute position
+                return;
+            }
         }
 
-        // Apply very light friction to prevent infinite acceleration
-        this.velocity = this.velocity.multiply(0.98);
+        // Apply minimal friction - almost frictionless space environment
+        this.velocity = this.velocity.multiply(0.9995);
+
+        // Store old position for collision correction
+        const oldPosition = new Vector2(this.position.x, this.position.y);
+
+        // Update position
         this.position = this.position.add(this.velocity);
 
-        // Bounce off all walls energetically
-        if (this.position.x - this.radius < 0 || this.position.x + this.radius > 800) {
-            this.velocity.x *= -1.1; // Gain energy on bounce
-            this.position.x = Math.max(this.radius, Math.min(800 - this.radius, this.position.x));
-            this.velocity.y += (Math.random() - 0.5) * 4;
+        // Proper wall collision detection and response
+        let collided = false;
+
+        // Left wall
+        if (this.position.x - this.radius < 0) {
+            this.position.x = this.radius;
+            this.velocity.x = Math.abs(this.velocity.x) * 0.8; // Bounce to the right
+            collided = true;
         }
 
-        if (this.position.y - this.radius < 0 || this.position.y + this.radius > 600) {
-            this.velocity.y *= -1.1; // Gain energy on bounce
-            this.position.y = Math.max(this.radius, Math.min(600 - this.radius, this.position.y));
-            this.velocity.x += (Math.random() - 0.5) * 4;
+        // Right wall
+        if (this.position.x + this.radius > 800) {
+            this.position.x = 800 - this.radius;
+            this.velocity.x = -Math.abs(this.velocity.x) * 0.8; // Bounce to the left
+            collided = true;
+        }
+
+        // Top wall
+        if (this.position.y - this.radius < 0) {
+            this.position.y = this.radius;
+            this.velocity.y = Math.abs(this.velocity.y) * 0.8; // Bounce downward
+            collided = true;
+        }
+
+        // Bottom wall
+        if (this.position.y + this.radius > 600) {
+            this.position.y = 600 - this.radius;
+            this.velocity.y = -Math.abs(this.velocity.y) * 0.8; // Bounce upward
+            collided = true;
+        }
+
+        // No random movement - marbles should only change direction from actual physics
+
+        // Limit maximum speed to prevent chaos
+        const speed = this.velocity.length();
+        const maxSpeed = 6;
+        if (speed > maxSpeed) {
+            this.velocity = this.velocity.normalize().multiply(maxSpeed);
         }
     }
 
@@ -268,9 +296,32 @@ class Obstacle {
             case 'platform':
                 if (Math.abs(dx) < this.width/2 + marble.radius &&
                     Math.abs(dy) < this.height/2 + marble.radius) {
-                    if (marble.position.y < this.position.y) {
-                        marble.position.y = this.position.y - this.height/2 - marble.radius;
-                        marble.velocity.y = Math.min(0, marble.velocity.y);
+                    // Determine which side of the platform was hit
+                    const overlapX = (this.width/2 + marble.radius) - Math.abs(dx);
+                    const overlapY = (this.height/2 + marble.radius) - Math.abs(dy);
+
+                    if (overlapX < overlapY) {
+                        // Hit from left or right side
+                        if (dx > 0) {
+                            // Hit from left
+                            marble.position.x = this.position.x + this.width/2 + marble.radius;
+                            marble.velocity.x = Math.abs(marble.velocity.x) * 0.8;
+                        } else {
+                            // Hit from right
+                            marble.position.x = this.position.x - this.width/2 - marble.radius;
+                            marble.velocity.x = -Math.abs(marble.velocity.x) * 0.8;
+                        }
+                    } else {
+                        // Hit from top or bottom
+                        if (dy > 0) {
+                            // Hit from top
+                            marble.position.y = this.position.y + this.height/2 + marble.radius;
+                            marble.velocity.y = Math.abs(marble.velocity.y) * 0.8;
+                        } else {
+                            // Hit from bottom
+                            marble.position.y = this.position.y - this.height/2 - marble.radius;
+                            marble.velocity.y = -Math.abs(marble.velocity.y) * 0.8;
+                        }
                     }
                 }
                 break;
@@ -495,7 +546,6 @@ class MarbleRaceGame {
 
     setupEventListeners() {
         document.getElementById('startBtn').addEventListener('click', () => this.startRace());
-        document.getElementById('nextLevelBtn').addEventListener('click', () => this.nextLevel());
         document.getElementById('resetBtn').addEventListener('click', () => this.resetGame());
     }
 
@@ -630,12 +680,52 @@ class MarbleRaceGame {
 
     resetMarblePositions() {
         const activeMarbles = this.marbles.filter(m => !m.eliminated);
-        activeMarbles.forEach((marble, index) => {
-            const x = 50 + index * (700 / activeMarbles.length);
-            marble.position = new Vector2(x, 50);
-            marble.velocity = new Vector2(0, 0);
+
+        // Sort marbles by their finishing order from the previous level
+        // First race: use original order (by ID)
+        // Subsequent races: use qualification order from previous level
+        let sortedMarbles;
+        if (this.currentLevel === 1 || this.levelResults.length === 0) {
+            // First level - use original marble order
+            sortedMarbles = [...activeMarbles].sort((a, b) => a.id - b.id);
+        } else {
+            // Use previous level's qualification order
+            const lastLevelResult = this.levelResults[this.levelResults.length - 1];
+            const qualificationOrder = lastLevelResult.qualified.map(q => q.color);
+
+            sortedMarbles = [...activeMarbles].sort((a, b) => {
+                const aIndex = qualificationOrder.indexOf(a.color);
+                const bIndex = qualificationOrder.indexOf(b.color);
+
+                // If both marbles qualified in previous level, use their qualification order
+                if (aIndex !== -1 && bIndex !== -1) {
+                    return aIndex - bIndex;
+                }
+                // If only one qualified, qualified marble goes first
+                if (aIndex !== -1) return -1;
+                if (bIndex !== -1) return 1;
+                // If neither qualified (shouldn't happen), use ID order
+                return a.id - b.id;
+            });
+        }
+
+        sortedMarbles.forEach((marble, index) => {
+            // Position marbles in horizontal chute at top of screen
+            const spacing = 50; // Space between marbles in chute
+            const chuteStartX = 200; // Start position in chute
+            const chuteY = 30; // Height from top of screen
+
+            const x = chuteStartX + index * spacing;
+            const y = chuteY;
+
+            marble.position = new Vector2(x, y);
+            marble.velocity = new Vector2(0, 0); // Start stationary in chute
             marble.qualified = false;
             marble.touchedGreen = false;
+            marble.inChute = true;
+            marble.chuteIndex = index;
+            marble.releaseDelay = index * 1000; // 1 second delay between each marble
+            marble.releaseTime = Date.now() + marble.releaseDelay;
         });
     }
 
@@ -658,7 +748,6 @@ class MarbleRaceGame {
         });
 
         document.getElementById('startBtn').disabled = true;
-        document.getElementById('nextLevelBtn').disabled = true;
 
         // Update leaderboard for new level
         this.updateLeaderboard();
@@ -669,20 +758,13 @@ class MarbleRaceGame {
         this.update();
         this.draw();
 
-        if (this.gameRunning) {
+        if (this.gameRunning || this.levelComplete || this.showWinnerScreen) {
             this.animationId = requestAnimationFrame(() => this.gameLoop());
         }
     }
 
     update() {
-        // Add periodic impulses to keep marbles moving
-        if (Math.random() < 0.01) { // 1% chance each frame
-            const activeMarbles = this.marbles.filter(m => !m.eliminated);
-            if (activeMarbles.length > 0) {
-                const randomMarble = activeMarbles[Math.floor(Math.random() * activeMarbles.length)];
-                randomMarble.applyForce(new Vector2((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2));
-            }
-        }
+        // No random impulses - let marbles move naturally based only on physics
 
         this.marbles.forEach(marble => {
             if (!marble.eliminated) {
@@ -699,10 +781,68 @@ class MarbleRaceGame {
             }
         });
 
+        // Check marble-to-marble collisions
+        this.checkMarbleCollisions();
+
         // Update explosions
         this.updateExplosions();
 
         this.checkLevelCompletion();
+    }
+
+    checkMarbleCollisions() {
+        const activeMarbles = this.marbles.filter(m => !m.eliminated && !m.qualified);
+
+        for (let i = 0; i < activeMarbles.length; i++) {
+            for (let j = i + 1; j < activeMarbles.length; j++) {
+                const marble1 = activeMarbles[i];
+                const marble2 = activeMarbles[j];
+
+                const dx = marble2.position.x - marble1.position.x;
+                const dy = marble2.position.y - marble1.position.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                const minDistance = marble1.radius + marble2.radius;
+
+                if (distance < minDistance && distance > 0) {
+                    // Calculate collision normal
+                    const nx = dx / distance;
+                    const ny = dy / distance;
+
+                    // Separate marbles to prevent overlap
+                    const overlap = minDistance - distance;
+                    const separationX = nx * overlap * 0.5;
+                    const separationY = ny * overlap * 0.5;
+
+                    marble1.position.x -= separationX;
+                    marble1.position.y -= separationY;
+                    marble2.position.x += separationX;
+                    marble2.position.y += separationY;
+
+                    // Calculate relative velocity
+                    const relativeVelocityX = marble2.velocity.x - marble1.velocity.x;
+                    const relativeVelocityY = marble2.velocity.y - marble1.velocity.y;
+
+                    // Calculate relative velocity along collision normal
+                    const velocityAlongNormal = relativeVelocityX * nx + relativeVelocityY * ny;
+
+                    // Don't resolve if velocities are separating
+                    if (velocityAlongNormal > 0) continue;
+
+                    // Calculate bounce intensity (restitution)
+                    const restitution = 0.8;
+                    const impulse = -(1 + restitution) * velocityAlongNormal;
+
+                    // Apply impulse to both marbles (equal masses)
+                    const impulseX = impulse * nx;
+                    const impulseY = impulse * ny;
+
+                    marble1.velocity.x -= impulseX;
+                    marble1.velocity.y -= impulseY;
+                    marble2.velocity.x += impulseX;
+                    marble2.velocity.y += impulseY;
+                }
+            }
+        }
     }
 
     checkLevelCompletion() {
@@ -713,6 +853,7 @@ class MarbleRaceGame {
             const eliminatedMarble = activeMarbles.find(m => !m.qualified);
             if (eliminatedMarble) {
                 eliminatedMarble.eliminated = true;
+                eliminatedMarble.lastEliminationLevel = this.currentLevel; // Track when eliminated
                 this.eliminatedMarble = eliminatedMarble; // Store for display
             }
 
@@ -724,7 +865,11 @@ class MarbleRaceGame {
             document.getElementById('startBtn').disabled = false;
 
             if (this.currentLevel < this.totalLevels && this.marbles.filter(m => !m.eliminated).length > 1) {
-                document.getElementById('nextLevelBtn').disabled = false;
+                // Auto-advance to next level after a short delay
+                setTimeout(() => {
+                    this.nextLevel();
+                    this.startRace();
+                }, 2000); // 2 second delay to show elimination
             } else {
                 this.endGame();
             }
@@ -745,7 +890,6 @@ class MarbleRaceGame {
         this.currentQualificationRank = 1; // Reset qualification rank for new level
         this.generateLevel();
         this.updateUI();
-        document.getElementById('nextLevelBtn').disabled = true;
     }
 
     endGame() {
@@ -779,7 +923,6 @@ class MarbleRaceGame {
         this.updateLeaderboard();
 
         document.getElementById('startBtn').disabled = false;
-        document.getElementById('nextLevelBtn').disabled = true;
     }
 
     updateUI() {
@@ -834,6 +977,9 @@ class MarbleRaceGame {
         // Draw animated background
         this.drawStars();
         this.drawPlanets();
+
+        // Draw marble chute at the top
+        this.drawMarbleChute();
 
         this.obstacles.forEach(obstacle => obstacle.draw(this.ctx));
 
@@ -1159,6 +1305,43 @@ class MarbleRaceGame {
         const b = Math.round(hue2rgb(p, q, h - 1/3) * 255);
 
         return `${r}, ${g}, ${b}`;
+    }
+
+    drawMarbleChute() {
+        this.ctx.save();
+
+        // Draw horizontal chute at top of screen
+        const chuteStartX = 150;
+        const chuteEndX = 650;
+        const chuteY = 30;
+        const chuteHeight = 25;
+        const chuteLength = chuteEndX - chuteStartX;
+
+        // Draw chute background (the track)
+        this.ctx.fillStyle = 'rgba(100, 100, 100, 0.8)';
+        this.ctx.fillRect(chuteStartX, chuteY - chuteHeight/2, chuteLength, chuteHeight);
+
+        // Chute rails (top and bottom)
+        this.ctx.strokeStyle = '#555';
+        this.ctx.lineWidth = 3;
+        this.ctx.beginPath();
+        this.ctx.moveTo(chuteStartX, chuteY - chuteHeight/2);
+        this.ctx.lineTo(chuteEndX, chuteY - chuteHeight/2);
+        this.ctx.moveTo(chuteStartX, chuteY + chuteHeight/2);
+        this.ctx.lineTo(chuteEndX, chuteY + chuteHeight/2);
+        this.ctx.stroke();
+
+        // Draw chute end caps
+        this.ctx.fillStyle = 'rgba(80, 80, 80, 0.9)';
+        this.ctx.fillRect(chuteStartX - 5, chuteY - chuteHeight/2, 5, chuteHeight);
+        this.ctx.fillRect(chuteEndX, chuteY - chuteHeight/2, 5, chuteHeight);
+
+        // Draw chute exit opening
+        this.ctx.fillStyle = 'rgba(50, 50, 50, 0.3)';
+        this.ctx.fillRect(chuteEndX - 20, chuteY - chuteHeight/2 + 3, 20, chuteHeight - 6);
+
+
+        this.ctx.restore();
     }
 
     drawStars() {
