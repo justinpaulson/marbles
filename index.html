@@ -159,6 +159,29 @@
             background: #222;
             cursor: not-allowed;
         }
+
+        #levelSelector {
+            margin: 10px 0;
+        }
+
+        #levelSelector label {
+            font-size: 16px;
+        }
+
+        #levelCount {
+            font-size: 16px;
+            padding: 5px 10px;
+            background: #444;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        #levelCount:disabled {
+            background: #222;
+            cursor: not-allowed;
+        }
     </style>
 </head>
 <body>
@@ -167,7 +190,22 @@
     <div id="ui">
         <div id="levelInfo">Level 1 of 10</div>
         <div id="marbleStatus">11 marbles remaining</div>
+        <div id="levelSelector">
+            <label for="levelCount">Number of Levels: </label>
+            <select id="levelCount">
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="5">5</option>
+                <option value="6">6</option>
+                <option value="7">7</option>
+                <option value="8">8</option>
+                <option value="9">9</option>
+                <option value="10" selected>10</option>
+            </select>
+        </div>
         <button id="startBtn">Start Race</button>
+        <button id="nudgeBtn">Nudge</button>
         <button id="resetBtn">Reset Game</button>
     </div>
 

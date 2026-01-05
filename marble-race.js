@@ -518,7 +518,8 @@ class MarbleRaceGame {
     constructor() {
         this.canvas = document.getElementById('gameCanvas');
         this.ctx = this.canvas.getContext('2d');
-        this.marbleColors = ['#ff0000', '#ff8800', '#ffff00', '#00ff00', '#0088ff', '#8800ff', '#ffffff', '#00ffff', '#ff00ff', 'flash', 'rainbow'];
+        this.allMarbleColors = ['#ff0000', '#ff8800', '#ffff00', '#00ff00', '#0088ff', '#8800ff', '#ffffff', '#00ffff', '#ff00ff', 'flash', 'rainbow'];
+        this.marbleColors = []; // Will be set based on level count
         this.marbles = [];
         this.obstacles = [];
         this.qualificationZone = null;
@@ -538,15 +539,53 @@ class MarbleRaceGame {
         this.explosions = [];
 
         this.setupEventListeners();
+        this.applyLevelCount();
         this.initializeMarbles();
         this.generateLevel();
         this.updateUI();
         this.updateLeaderboard();
     }
 
+    applyLevelCount() {
+        const levelCountSelect = document.getElementById('levelCount');
+        this.totalLevels = parseInt(levelCountSelect.value);
+
+        // Number of marbles = levels + 1 (one eliminated per level, one winner)
+        const numMarbles = this.totalLevels + 1;
+
+        // Randomly select marble colors if we need fewer than all available
+        if (numMarbles >= this.allMarbleColors.length) {
+            this.marbleColors = [...this.allMarbleColors];
+        } else {
+            // Shuffle and pick random colors
+            const shuffled = [...this.allMarbleColors].sort(() => Math.random() - 0.5);
+            this.marbleColors = shuffled.slice(0, numMarbles);
+        }
+    }
+
     setupEventListeners() {
         document.getElementById('startBtn').addEventListener('click', () => this.startRace());
+        document.getElementById('nudgeBtn').addEventListener('click', () => this.nudgeMarbles());
         document.getElementById('resetBtn').addEventListener('click', () => this.resetGame());
+        document.getElementById('levelCount').addEventListener('change', () => this.resetGame());
+    }
+
+    nudgeMarbles() {
+        // Apply a random force to all active marbles that aren't in the chute
+        const activeMarbles = this.marbles.filter(m => !m.eliminated && !m.qualified && !m.inChute);
+
+        activeMarbles.forEach(marble => {
+            // Generate random direction
+            const angle = Math.random() * Math.PI * 2;
+            const force = 2 + Math.random() * 3; // Random force between 2-5
+
+            const nudgeForce = new Vector2(
+                Math.cos(angle) * force,
+                Math.sin(angle) * force
+            );
+
+            marble.applyForce(nudgeForce);
+        });
     }
 
     initializeMarbles() {
@@ -748,6 +787,7 @@ class MarbleRaceGame {
         });
 
         document.getElementById('startBtn').disabled = true;
+        document.getElementById('levelCount').disabled = true;
 
         // Update leaderboard for new level
         this.updateLeaderboard();
@@ -847,7 +887,7 @@ class MarbleRaceGame {
 
     checkLevelCompletion() {
         const activeMarbles = this.marbles.filter(m => !m.eliminated);
-        const qualifiedMarbles = activeMarbles.filter(m => m.qualified);
+        const qualifiedMarbles = activeMarbles.filter(m => m.qualified).sort((a, b) => a.qualificationRank - b.qualificationRank);
 
         if (qualifiedMarbles.length === activeMarbles.length - 1 && activeMarbles.length > 1) {
             const eliminatedMarble = activeMarbles.find(m => !m.qualified);
@@ -917,12 +957,14 @@ class MarbleRaceGame {
         this.winner = null;
         this.showWinnerScreen = false;
         this.explosions = [];
+        this.applyLevelCount();
         this.initializeMarbles();
         this.generateLevel();
         this.updateUI();
         this.updateLeaderboard();
 
         document.getElementById('startBtn').disabled = false;
+        document.getElementById('levelCount').disabled = false;
     }
 
     updateUI() {
@@ -1071,17 +1113,36 @@ class MarbleRaceGame {
             this.ctx.fillStyle = 'rgba(0, 0, 0, 0.9)';
             this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
-            // Draw fireworks background
+            // Draw fireworks/confetti background in winner's color
+            let confettiColor = this.winner.color;
+            if (this.winner.color === 'flash') {
+                confettiColor = Math.floor(Date.now() / 200) % 2 === 0 ? '#000000' : '#ffffff';
+            } else if (this.winner.color === 'rainbow') {
+                const hue = (Date.now() / 5) % 360;
+                confettiColor = `hsl(${hue}, 100%, 50%)`;
+            }
+            const confettiRgb = this.winner.color === 'rainbow' || this.winner.color === 'flash'
+                ? null : this.hexToRgb(confettiColor);
+
             for (let i = 0; i < 15; i++) {
                 const x = Math.random() * this.canvas.width;
                 const y = Math.random() * this.canvas.height;
                 const size = Math.random() * 4 + 2;
                 const alpha = Math.sin(Date.now() * 0.01 + i) * 0.5 + 0.5;
 
-                this.ctx.fillStyle = `rgba(255, 215, 0, ${alpha})`;
+                if (this.winner.color === 'flash') {
+                    this.ctx.fillStyle = confettiColor;
+                    this.ctx.globalAlpha = alpha;
+                } else if (this.winner.color === 'rainbow') {
+                    const hue = ((Date.now() / 5) + i * 24) % 360;
+                    this.ctx.fillStyle = `hsla(${hue}, 100%, 50%, ${alpha})`;
+                } else {
+                    this.ctx.fillStyle = `rgba(${confettiRgb}, ${alpha})`;
+                }
                 this.ctx.beginPath();
                 this.ctx.arc(x, y, size, 0, Math.PI * 2);
                 this.ctx.fill();
+                this.ctx.globalAlpha = 1;
             }
 
             // Trophy
@@ -1089,22 +1150,32 @@ class MarbleRaceGame {
             const trophyX = this.canvas.width/2;
             const trophyY = this.canvas.height/2 - 100;
 
+            // Get winner's color for the trophy
+            let trophyColor = this.winner.color;
+            if (this.winner.color === 'flash') {
+                trophyColor = Math.floor(Date.now() / 200) % 2 === 0 ? '#000000' : '#ffffff';
+            } else if (this.winner.color === 'rainbow') {
+                const hue = (Date.now() / 5) % 360;
+                trophyColor = `hsl(${hue}, 100%, 50%)`;
+            }
+            const trophyColorLight = this.lightenColor(trophyColor, 30);
+
             // Trophy base
             this.ctx.fillStyle = '#8B4513';
             this.ctx.fillRect(trophyX - 30, trophyY + 40, 60, 20);
 
             // Trophy stem
-            this.ctx.fillStyle = '#FFD700';
+            this.ctx.fillStyle = trophyColor;
             this.ctx.fillRect(trophyX - 8, trophyY + 20, 16, 20);
 
             // Trophy cup
-            this.ctx.fillStyle = '#FFD700';
+            this.ctx.fillStyle = trophyColor;
             this.ctx.beginPath();
             this.ctx.ellipse(trophyX, trophyY, 25, 30, 0, 0, Math.PI * 2);
             this.ctx.fill();
 
             // Trophy handles
-            this.ctx.strokeStyle = '#FFD700';
+            this.ctx.strokeStyle = trophyColor;
             this.ctx.lineWidth = 6;
             this.ctx.beginPath();
             this.ctx.arc(trophyX - 35, trophyY - 5, 12, -0.5, 0.5);
@@ -1112,7 +1183,7 @@ class MarbleRaceGame {
             this.ctx.stroke();
 
             // Trophy shine
-            this.ctx.fillStyle = '#FFFF99';
+            this.ctx.fillStyle = trophyColorLight;
             this.ctx.beginPath();
             this.ctx.ellipse(trophyX - 8, trophyY - 10, 8, 12, 0, 0, Math.PI * 2);
             this.ctx.fill();
